@@ -1,0 +1,215 @@
+{
+  "name": "Mistake coach",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mistake-coach",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "83e244bb-484c-43dd-ad1f-cc9f43cd2acc",
+      "name": "POST mistake-coach",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "add8967f-44eb-4279-9029-ecbd7c1432ff"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "attempts",
+        "returnAll": true,
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "student_id",
+              "condition": "eq",
+              "keyValue": "demo"
+            },
+            {
+              "keyName": "is_correct",
+              "condition": "eq",
+              "keyValue": "false"
+            }
+          ]
+        }
+      },
+      "id": "bc1cbd0a-b64e-44f3-ad94-10b794b4aee1",
+      "name": "Get wrong attempts",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "questions",
+        "returnAll": true,
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "student_id",
+              "condition": "eq",
+              "keyValue": "demo"
+            }
+          ]
+        }
+      },
+      "id": "0033c442-bf2e-4919-8417-1ca926338cd6",
+      "name": "Get questions",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const attempts = $('Get wrong attempts').all().map(i => i.json).filter(a => a && a.question_id);\nconst questions = $('Get questions').all().map(i => i.json).filter(q => q && q.id);\nconst qmap = {};\nquestions.forEach(q => { qmap[q.id] = q; });\nconst items = attempts.slice(-15).map(a => {\n  const q = qmap[a.question_id] || {};\n  return {\n    concept: a.concept || q.concept,\n    question: q.question,\n    options: q.options,\n    student_answer: a.selected_answer,\n    correct_answer: q.correct_answer,\n    explanation: q.explanation\n  };\n}).filter(x => x.question);\nif (items.length === 0) {\n  return [{ json: { count: 0, prompt: 'Reply with the single word: none' } }];\n}\nconst prompt = 'You are a friendly study coach. Below are quiz questions the student answered wrongly (JSON). ' +\n  'Find the PATTERN in their mistakes: which concepts they confuse, what kind of error repeats. ' +\n  'Reply in plain text with: 1) a short summary of the pattern (2-3 sentences), ' +\n  '2) the top 3 concepts to revise, 3) one practical tip for each. Keep it under 200 words.\\n\\n' +\n  JSON.stringify(items);\nreturn [{ json: { count: items.length, prompt } }];"
+      },
+      "id": "6ed3fd94-808b-400c-ba6b-2777271a9cd5",
+      "name": "Build prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({contents:[{parts:[{text:$json.prompt}]}]}) }}",
+        "options": {}
+      },
+      "id": "ec4f5d0c-87a0-4994-921e-a5f64ed40a6f",
+      "name": "Gemini coach",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const info = $('Build prompt').first().json;\nif (!info.count) {\n  return [{ json: { mistakes_analyzed: 0, coaching: 'No wrong answers found yet. Take a quiz first!' } }];\n}\nconst text = ($json.candidates && $json.candidates[0] && $json.candidates[0].content &&\n  $json.candidates[0].content.parts && $json.candidates[0].content.parts[0] &&\n  $json.candidates[0].content.parts[0].text) || '';\nreturn [{ json: { mistakes_analyzed: info.count, coaching: text } }];"
+      },
+      "id": "279afcd7-d86f-4b97-8e1d-5e790b96837f",
+      "name": "Format answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      },
+      "id": "873ca61e-c14f-474e-935d-870bb64163a5",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "POST mistake-coach": {
+      "main": [
+        [
+          {
+            "node": "Get wrong attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get wrong attempts": {
+      "main": [
+        [
+          {
+            "node": "Get questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get questions": {
+      "main": [
+        [
+          {
+            "node": "Build prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini coach",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini coach": {
+      "main": [
+        [
+          {
+            "node": "Format answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format answer": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

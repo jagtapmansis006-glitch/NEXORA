@@ -1,0 +1,105 @@
+{
+  "name": "Documents list",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "documents",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e029ddba-aa6f-47fc-9bb0-e9386f10e4fc",
+      "name": "GET documents",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "60400438-5dac-4340-ac34-2cfb1e388b4f"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "documents",
+        "returnAll": true
+      },
+      "id": "62803bd7-bac4-433a-ad89-500c8474ab11",
+      "name": "Get documents",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const docs = $input.all().map(i => i.json).filter(d => d && d.id);\ndocs.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));\nreturn [{ json: {\n  count: docs.length,\n  documents: docs.map(d => ({ id: d.id, filename: d.filename, file_type: d.file_type, created_at: d.created_at }))\n} }];"
+      },
+      "id": "924a7df9-37e6-4417-83a0-5f0a207b4f14",
+      "name": "Format list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      },
+      "id": "87539c8f-7a5c-44bc-8774-5cb93bb9919d",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "GET documents": {
+      "main": [
+        [
+          {
+            "node": "Get documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get documents": {
+      "main": [
+        [
+          {
+            "node": "Format list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format list": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

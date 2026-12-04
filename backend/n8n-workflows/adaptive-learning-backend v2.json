@@ -1,0 +1,1538 @@
+{
+  "name": "adaptive-learning-backend v2",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ingest-v2",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "769ba246-1d9d-4154-840d-e0d5911df1ca",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        192
+      ],
+      "webhookId": "79f33228-bdf0-4585-9017-757b85a3726d",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Q9IwZj8BQwvDDbsg",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $binary.file.mimeType }}",
+                    "rightValue": "pdf",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "PDF"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $binary.file.mimeType }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Image"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $binary.file.mimeType }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Text"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "92fb42be-e5e0-4fe6-823c-786991eb811a",
+      "name": "Switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        224,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "id": "9146e336-8b6f-4e7b-b6e0-9b3ed60f3e60",
+      "name": "Extract PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const f = $('Webhook').first().binary.file;\nconst j = $input.first().json;\nconst student_id = ($('Webhook').first().json.body || {}).student_id;\nif (!student_id) throw new Error('student_id is required');\nconst text = j.text || j.data || (j.content && j.content.parts && j.content.parts[0] && j.content.parts[0].text) || '';\nreturn [{ json: { text, filename: f.fileName, file_type: f.mimeType, student_id } }];"
+      },
+      "id": "ecea5a0a-98fc-4c83-b840-bdeb8e66ea34",
+      "name": "Get text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "documents",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "filename",
+              "fieldValue": "={{ $json.filename }}"
+            },
+            {
+              "fieldId": "file_type",
+              "fieldValue": "={{ $json.file_type }}"
+            },
+            {
+              "fieldId": "student_id",
+              "fieldValue": "={{ $json.student_id }}"
+            }
+          ]
+        }
+      },
+      "id": "4ded3e3d-1449-48a0-818d-f35bdd2b641d",
+      "name": "Create document",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        896,
+        192
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = ($('Get text').first().json.text || '').replace(/\\s+/g, ' ').trim();\nconst docId = $('Create document').first().json.id;\nconst studentId = $('Get text').first().json.student_id;\nconst size = 700, overlap = 100;\nconst out = [];\nfor (let i = 0, n = 1; i < text.length; i += size - overlap, n++) {\n  out.push({ json: { student_id: studentId, document_id: docId, page: n, content: text.slice(i, i + size) } });\n}\nif (!out.length) throw new Error('No text extracted from the file');\nreturn out;"
+      },
+      "id": "9d88875a-f2b0-4f6c-8f26-5483b00896d4",
+      "name": "Chunk text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const chunks = $input.all();\nconst list = chunks.map((c, i) => '[' + i + '] ' + c.json.content.slice(0, 350)).join('\\n');\nconst prompt = 'You are tagging study material chunks. For each numbered chunk return a short concept name (1-4 words) and up to 3 prerequisite concept names. Return ONLY valid JSON, no markdown, in this shape: {\"chunks\":[{\"i\":0,\"concept\":\"...\",\"prerequisites\":[\"...\"]}]} with one entry per chunk.\\n\\n' + list;\nreturn [{ json: { prompt } }];"
+      },
+      "id": "b55c09b5-496f-4612-afd3-24d1bf011954",
+      "name": "Prepare tag prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "id"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "78903ced-8af2-460f-b954-c5b81122ef2f",
+      "name": "Tag concepts",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        192
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YFxXYDDPfPtjd1q4",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const chunks = $('Chunk text').all();\nconst resp = $input.first().json;\nlet raw = (resp.content && resp.content.parts && resp.content.parts[0] && resp.content.parts[0].text) || resp.text || '';\nraw = raw.replace(/```json|```/g, '').trim();\nconst tags = {};\ntry { (JSON.parse(raw).chunks || []).forEach(t => { tags[t.i] = t; }); } catch (e) {}\nreturn chunks.map((c, i) => {\n  const t = tags[i] || {};\n  return { json: {\n    student_id: c.json.student_id,\n    document_id: c.json.document_id,\n    page: c.json.page,\n    content: c.json.content,\n    concept: t.concept || 'General',\n    prerequisites: Array.isArray(t.prerequisites) ? t.prerequisites : []\n  } };\n});"
+      },
+      "id": "a9323811-dc34-4d98-b253-2866ead32155",
+      "name": "Build chunk",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:batchEmbedContents",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { requests: $('Build chunk').all().map(i => ({ model: 'models/gemini-embedding-001', content: { parts: [{ text: i.json.content }] }, outputDimensionality: 768 })) } }}",
+        "options": {}
+      },
+      "id": "96b9cc76-1dab-41c1-9b56-d51a61562da1",
+      "name": "Embed chunks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2144,
+        192
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YFxXYDDPfPtjd1q4",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const emb = $input.first().json.embeddings;\nconst chunks = $('Build chunk').all();\nreturn chunks.map((c, i) => ({ json: {\n  student_id: c.json.student_id,\n  document_id: c.json.document_id,\n  content: c.json.content,\n  concept: c.json.concept,\n  page: c.json.page,\n  embedding: JSON.stringify(emb[i].values)\n} }));"
+      },
+      "id": "4638d2f1-020b-450f-b454-6e3d1dd190c4",
+      "name": "Merge embed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2368,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "chunks",
+        "dataToSend": "autoMapInputData"
+      },
+      "id": "69557b76-74be-4a58-bc2c-6f3455cd7089",
+      "name": "Save chunk",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2592,
+        192
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const docId = $('Create document').first().json.id;\nconst seen = {};\nconst student_id = $('Get text').first().json.student_id;\nfor (const it of $('Build chunk').all()) {\n  const name = (it.json.concept || '').trim();\n  if (name && !seen[name]) seen[name] = { json: { student_id, document_id: docId, name, prerequisites: it.json.prerequisites || [] } };\n}\nreturn Object.values(seen);"
+      },
+      "id": "744a7484-88a9-4def-befc-564fe511ef9b",
+      "name": "Unique concepts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2816,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "concepts",
+        "dataToSend": "autoMapInputData"
+      },
+      "id": "7daf2161-d12e-472d-9595-ac4d84ebf2f0",
+      "name": "Save concept",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3040,
+        192
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: {\n  status: 'ok',\n  document_id: $('Create document').first().json.id,\n  chunks: $('Build chunk').all().length,\n  concepts: $input.all().length\n} }];"
+      },
+      "id": "b176aba4-ef05-4422-9ad6-23f4e3fdc3d9",
+      "name": "Respond",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3264,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "id"
+        },
+        "text": "Transcribe all text in this image exactly as written, including handwriting. Output only the text.",
+        "inputType": "binary",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "id": "701cecf0-963b-49e4-9ba2-3a292353908b",
+      "name": "Analyze image",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        192
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YFxXYDDPfPtjd1q4",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "id": "5012ac83-22a4-4b92-9545-84f9e15c866c",
+      "name": "Extract text file",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        448,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ask-v2",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "a294f519-9fda-4e10-94f0-e0d4595f50fc",
+      "name": "Ask webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        608
+      ],
+      "webhookId": "41159dbf-0c69-44d4-8295-d219e3ce52e6",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Q9IwZj8BQwvDDbsg",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'models/gemini-embedding-001', content: { parts: [{ text: $json.body.question }] }, outputDimensionality: 768 } }}",
+        "options": {}
+      },
+      "id": "ed368d58-35ac-491b-86ce-87669a689748",
+      "name": "Embed question",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        608
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YFxXYDDPfPtjd1q4",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://qxjkpoiczefuinpguatk.supabase.co/rest/v1/rpc/match_chunks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { query_embedding: JSON.stringify($json.embedding.values), match_count: 4, p_student_id: (($('Ask webhook').first().json.body || {}).student_id || '__none') } }}",
+        "options": {}
+      },
+      "id": "c7022f4f-e01a-4459-9a9f-3dc0f8039488",
+      "name": "Search chunks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        608
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = ($('Ask webhook').first().json.body || {}).question || '';\nconst history = String(($('Ask webhook').first().json.body || {}).history || '').slice(-4000);\nconst rows = $input.all().map(i => i.json).filter(r => r.content);\nconst ctx = rows.map((r, i) => '[' + (i + 1) + '] (' + r.concept + ', part ' + r.page + ') ' + r.content).join('\\n\\n');\nconst prompt = 'Answer the student question using ONLY the context from their own notes. If the context does not contain the answer, say so. Be concise and cite sources like [1].\\n\\nContext:\\n' + ctx + (history ? '\\n\\nEarlier conversation (use only to understand follow-up questions):\\n' + history : '') + '\\n\\nQuestion: ' + q;\nreturn [{ json: { prompt, sources: rows.map((r, i) => ({ n: i + 1, concept: r.concept, page: r.page, similarity: r.similarity })) } }];"
+      },
+      "id": "30abea0f-d4a7-48f1-b611-e6000488bd4f",
+      "name": "Build answer prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "id"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "57e5711a-dc46-4789-a7dc-abd477cf9e8a",
+      "name": "Answer",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        608
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 4000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YFxXYDDPfPtjd1q4",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst parts = (r.content && r.content.parts) || [];\nconst answer = parts\n  .filter(p => !p.thought)\n  .map(p => p.text || '')\n  .join('') || r.text || '';\nreturn [{ json: { answer, sources: $('Build answer prompt').first().json.sources } }];"
+      },
+      "id": "501e78a8-a321-4d2c-98fd-d88ed1d45a34",
+      "name": "Format answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "quiz-v2",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "421fa389-b3c8-46b2-90ae-748c12b8af35",
+      "name": "Quiz webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        832
+      ],
+      "webhookId": "05e80ae8-a2d1-48cf-983d-1808433f8d2a",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Q9IwZj8BQwvDDbsg",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://qxjkpoiczefuinpguatk.supabase.co/rest/v1/chunks?select=content,concept,page&student_id=eq.' + encodeURIComponent((($('Quiz webhook').first().json.body || {}).student_id || '__none')) + '&limit=5' + ((($('Quiz webhook').first().json.body || {}).document_ids || []).length ? '&document_id=in.(' + $('Quiz webhook').first().json.body.document_ids.map(encodeURIComponent).join(',') + ')' : '') + (($('Quiz webhook').first().json.body || {}).concept ? '&concept=eq.' + encodeURIComponent(($('Quiz webhook').first().json.body || {}).concept) : '') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "id": "751c5564-d634-4f99-8181-44e27c067b1d",
+      "name": "Get chunks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        832
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://qxjkpoiczefuinpguatk.supabase.co/rest/v1/mastery?student_id=eq.' + encodeURIComponent((($('Quiz webhook').first().json.body || {}).student_id || '__none')) + '&concept=eq.' + encodeURIComponent(($('Quiz webhook').first().json.body || {}).concept || $('Get chunks').first().json.concept || '__none') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "id": "30ffea12-888d-45ae-82da-e12e47fb6d6e",
+      "name": "Get mastery quiz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        832
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $('Quiz webhook').first().json.body || {};\nconst rows = $('Get chunks').all().map(i => i.json).filter(r => r.content);\nif (!rows.length) throw new Error('No study material found. Upload a document first.');\nconst m = $('Get mastery quiz').first().json || {};\nconst difficulty = b.difficulty || m.difficulty || 'medium';\nconst count = b.count || 5;\nconst concept = b.concept || rows[0].concept || 'General';\nconst ctx = rows.map(r => r.content).join('\\n\\n');\nconst prompt = 'Create ' + count + ' multiple-choice questions at ' + difficulty + ' difficulty using ONLY this study material. Return ONLY valid JSON, no markdown, in this shape: {\"questions\":[{\"question\":\"...\",\"options\":[\"A) ...\",\"B) ...\",\"C) ...\",\"D) ...\"],\"correct_answer\":\"A\",\"explanation\":\"...\"}]}\\n\\nMaterial:\\n' + ctx;\nreturn [{ json: { prompt, concept, difficulty } }];"
+      },
+      "id": "6f0f1bb9-73ce-4adc-bec3-ab3ea0d741ce",
+      "name": "Build quiz prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "id"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "2e8a2507-961a-47a9-a269-e6faf085fb2d",
+      "name": "Generate quiz",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        832
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 4000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YFxXYDDPfPtjd1q4",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Build quiz prompt').first().json;\nconst resp = $input.first().json;\nlet raw = (resp.content && resp.content.parts && resp.content.parts[0] && resp.content.parts[0].text) || resp.text || '';\nraw = raw.replace(/```json|```/g, '').trim();\nconst qs = JSON.parse(raw).questions || [];\nreturn qs.map(q => ({ json: {\n  student_id: $('Quiz webhook').first().json.body.student_id, concept: p.concept, difficulty: p.difficulty,\n  question: q.question, options: q.options,\n  correct_answer: String(q.correct_answer || '').trim().toUpperCase().charAt(0),\n  explanation: q.explanation || ''\n} }));"
+      },
+      "id": "648ad2fd-b249-4955-89af-f063e6bb1a9b",
+      "name": "Parse questions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "questions",
+        "dataToSend": "autoMapInputData"
+      },
+      "id": "8f4c23de-ce8b-4f29-bf60-32ad7a418206",
+      "name": "Save questions",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1472,
+        832
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { questions: $input.all().map(i => ({\n  id: i.json.id, question: i.json.question, options: i.json.options,\n  concept: i.json.concept, difficulty: i.json.difficulty })) } }];"
+      },
+      "id": "1908643e-89a5-4c88-beec-47a08e0c8d5e",
+      "name": "Respond quiz",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "evaluate-v2",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "887b5071-1b3f-4026-ac07-ecfac1eb2fa6",
+      "name": "Evaluate webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        1056
+      ],
+      "webhookId": "8cd30da2-9874-4943-a107-600cd3f8800f",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Q9IwZj8BQwvDDbsg",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://qxjkpoiczefuinpguatk.supabase.co/rest/v1/questions?id=eq.' + encodeURIComponent($json.body.question_id) + '&student_id=eq.' + encodeURIComponent((($('Evaluate webhook').first().json.body || {}).student_id || '__none')) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "id": "26636f6b-2243-4d1b-95bd-a844e8f49dd0",
+      "name": "Get question",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        1056
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = $('Get question').first().json;\nif (!q || !q.id) throw new Error('Question not found');\nconst b = $('Evaluate webhook').first().json.body || {};\nconst sel = String(b.selected_answer || '').trim().toUpperCase().charAt(0);\nconst correct = String(q.correct_answer || '').trim().toUpperCase().charAt(0);\nreturn [{ json: { student_id: b.student_id, question_id: q.id, concept: q.concept, selected_answer: sel, is_correct: sel === correct } }];"
+      },
+      "id": "2ef3a410-ad7d-4ecb-85e9-21b057a44cef",
+      "name": "Grade",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        1056
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "attempts",
+        "dataToSend": "autoMapInputData"
+      },
+      "id": "3e6dbbd6-58db-4202-9762-35dffff4cec1",
+      "name": "Save attempt",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        672,
+        1056
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://qxjkpoiczefuinpguatk.supabase.co/rest/v1/mastery?student_id=eq.' + encodeURIComponent($('Grade').first().json.student_id) + '&concept=eq.' + encodeURIComponent($('Grade').first().json.concept) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "id": "9b54e066-7243-49be-8297-aba7d07b9327",
+      "name": "Get mastery eval",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        1056
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const g = $('Grade').first().json;\nconst m = $input.first().json || {};\nconst a = (Number(m.attempts_count) || 0) + 1;\nconst c = (Number(m.correct_count) || 0) + (g.is_correct ? 1 : 0);\nconst score = Math.round((c / a) * 100);\nconst difficulty = a < 2 ? 'medium' : (score >= 80 ? 'hard' : (score < 50 ? 'easy' : 'medium'));\nreturn [{ json: { student_id: g.student_id, concept: g.concept, score, attempts_count: a, correct_count: c, difficulty, updated_at: new Date().toISOString() } }];"
+      },
+      "id": "7994661d-9960-481e-a5cd-2f6a42ed5bcf",
+      "name": "Calc mastery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        1056
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://qxjkpoiczefuinpguatk.supabase.co/rest/v1/mastery",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "a592969f-a9e7-403c-a470-56568e9e406d",
+      "name": "Upsert mastery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        1056
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = $('Get question').first().json;\nconst g = $('Grade').first().json;\nconst m = $('Calc mastery').first().json;\nreturn [{ json: { is_correct: g.is_correct, correct_answer: q.correct_answer, explanation: q.explanation, concept: g.concept, mastery_score: m.score, next_difficulty: m.difficulty } }];"
+      },
+      "id": "b9d41579-3547-4b3c-8663-c2df9430fe02",
+      "name": "Respond evaluate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        1056
+      ]
+    },
+    {
+      "parameters": {
+        "path": "dashboard-v2",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "080d7cc2-281d-4d15-91ab-c65c37e9e8e3",
+      "name": "Dashboard webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        1280
+      ],
+      "webhookId": "2e99ea7e-8bec-4d08-ad0b-09089dc4daa2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Q9IwZj8BQwvDDbsg",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://qxjkpoiczefuinpguatk.supabase.co/rest/v1/mastery?order=score.asc&student_id=eq.' + encodeURIComponent((($('Dashboard webhook').first().json.query || {}).student_id || '__none')) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "id": "545ee49d-951a-48c0-9aea-af439250aa65",
+      "name": "Get mastery all",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        1280
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://qxjkpoiczefuinpguatk.supabase.co/rest/v1/concepts?select=name,prerequisites&student_id=eq.' + encodeURIComponent((($('Dashboard webhook').first().json.query || {}).student_id || '__none')) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {}
+      },
+      "id": "f854e2c9-5326-4e2b-a22a-69055c081069",
+      "name": "Get concepts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        1280
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const mastery = $('Get mastery all').all().map(i => i.json).filter(m => m.concept);\nconst concepts = $('Get concepts').all().map(i => i.json).filter(c => c.name);\nconst byName = {};\nmastery.forEach(m => { byName[m.concept.toLowerCase()] = m; });\nconst weak = mastery.filter(m => Number(m.score) < 60).map(w => {\n  const c = concepts.find(c => c.name.toLowerCase() === w.concept.toLowerCase());\n  const prereqs = (c && c.prerequisites) || [];\n  return {\n    concept: w.concept, score: w.score, prerequisites: prereqs,\n    weak_prerequisites: prereqs.filter(p => byName[String(p).toLowerCase()] && Number(byName[String(p).toLowerCase()].score) < 60),\n    untested_prerequisites: prereqs.filter(p => !byName[String(p).toLowerCase()])\n  };\n});\nconst prompt = 'A student has these weak concepts with prerequisite gaps: ' + JSON.stringify(weak) + '. Write a short revision plan of at most 5 numbered steps. Start with weak prerequisites first. If the list is empty, say the student is on track and suggest the next topic to practice.';\nreturn [{ json: { mastery, weak_concepts: weak, prompt } }];"
+      },
+      "id": "5bec1c65-7c25-4bb9-b53e-10fa0049fd66",
+      "name": "Analyze mastery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        1280
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "id"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "9a109a34-55bf-458f-8b3f-f439082aacf1",
+      "name": "Revision plan",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        1280
+      ],
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 4000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YFxXYDDPfPtjd1q4",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const a = $('Analyze mastery').first().json;\nconst r = $input.first().json;\nconst plan = (r.content && r.content.parts && r.content.parts[0] && r.content.parts[0].text) || r.text || '';\nreturn [{ json: { mastery: a.mastery, weak_concepts: a.weak_concepts, revision_plan: plan } }];"
+      },
+      "id": "33851a4b-370d-4813-9bf9-6069a6b47d1f",
+      "name": "Format dashboard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1248,
+        1280
+      ]
+    }
+  ],
+  "pinData": {
+    "Ask webhook": [
+      {
+        "json": {
+          "headers": {
+            "host": "mansisjagtap06.app.n8n.cloud",
+            "user-agent": "node",
+            "content-length": "186",
+            "accept": "*/*",
+            "accept-encoding": "gzip, br",
+            "accept-language": "*",
+            "cdn-loop": "cloudflare; loops=1; subreqs=1",
+            "cf-connecting-ip": "2401:4900:8816:3748:dc5a:882e:c3a6:26a6",
+            "cf-ew-via": "15",
+            "cf-ipcountry": "IN",
+            "cf-ray": "a64c6526e9a35988-DEL",
+            "cf-visitor": "{\"scheme\":\"https\"}",
+            "cf-worker": "n8n.cloud",
+            "content-type": "application/json",
+            "sec-fetch-mode": "cors",
+            "x-api-key": "mansisanjayjagtap12345",
+            "x-forwarded-for": "2401:4900:8816:3748:dc5a:882e:c3a6:26a6, 172.69.119.35",
+            "x-forwarded-host": "mansisjagtap06.app.n8n.cloud",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "traefik-prod-users-gwc-66-7d96b7dd4b-x5xgk",
+            "x-is-trusted": "yes",
+            "x-real-ip": "2401:4900:8816:3748:dc5a:882e:c3a6:26a6"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "student_id": "4dc8c749-759b-4199-bf02-8fe0ef121d56",
+            "question": "What is the difference between a super key and a candidate key?",
+            "document_ids": [
+              "07147e68-c5a0-42a2-9794-332c79c4a6a2"
+            ]
+          },
+          "webhookUrl": "https://mansisjagtap06.app.n8n.cloud/webhook/ask-v2",
+          "executionMode": "production"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Analyze image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract text file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF": {
+      "main": [
+        [
+          {
+            "node": "Get text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get text": {
+      "main": [
+        [
+          {
+            "node": "Create document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create document": {
+      "main": [
+        [
+          {
+            "node": "Chunk text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk text": {
+      "main": [
+        [
+          {
+            "node": "Prepare tag prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare tag prompt": {
+      "main": [
+        [
+          {
+            "node": "Tag concepts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag concepts": {
+      "main": [
+        [
+          {
+            "node": "Build chunk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build chunk": {
+      "main": [
+        [
+          {
+            "node": "Embed chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed chunks": {
+      "main": [
+        [
+          {
+            "node": "Merge embed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge embed": {
+      "main": [
+        [
+          {
+            "node": "Save chunk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save chunk": {
+      "main": [
+        [
+          {
+            "node": "Unique concepts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unique concepts": {
+      "main": [
+        [
+          {
+            "node": "Save concept",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save concept": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze image": {
+      "main": [
+        [
+          {
+            "node": "Get text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract text file": {
+      "main": [
+        [
+          {
+            "node": "Get text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask webhook": {
+      "main": [
+        [
+          {
+            "node": "Embed question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed question": {
+      "main": [
+        [
+          {
+            "node": "Search chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search chunks": {
+      "main": [
+        [
+          {
+            "node": "Build answer prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build answer prompt": {
+      "main": [
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer": {
+      "main": [
+        [
+          {
+            "node": "Format answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quiz webhook": {
+      "main": [
+        [
+          {
+            "node": "Get chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get chunks": {
+      "main": [
+        [
+          {
+            "node": "Get mastery quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get mastery quiz": {
+      "main": [
+        [
+          {
+            "node": "Build quiz prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build quiz prompt": {
+      "main": [
+        [
+          {
+            "node": "Generate quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate quiz": {
+      "main": [
+        [
+          {
+            "node": "Parse questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse questions": {
+      "main": [
+        [
+          {
+            "node": "Save questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save questions": {
+      "main": [
+        [
+          {
+            "node": "Respond quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate webhook": {
+      "main": [
+        [
+          {
+            "node": "Get question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get question": {
+      "main": [
+        [
+          {
+            "node": "Grade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grade": {
+      "main": [
+        [
+          {
+            "node": "Save attempt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save attempt": {
+      "main": [
+        [
+          {
+            "node": "Get mastery eval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get mastery eval": {
+      "main": [
+        [
+          {
+            "node": "Calc mastery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calc mastery": {
+      "main": [
+        [
+          {
+            "node": "Upsert mastery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert mastery": {
+      "main": [
+        [
+          {
+            "node": "Respond evaluate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dashboard webhook": {
+      "main": [
+        [
+          {
+            "node": "Get mastery all",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get mastery all": {
+      "main": [
+        [
+          {
+            "node": "Get concepts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get concepts": {
+      "main": [
+        [
+          {
+            "node": "Analyze mastery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze mastery": {
+      "main": [
+        [
+          {
+            "node": "Revision plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Revision plan": {
+      "main": [
+        [
+          {
+            "node": "Format dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "bad82f7b-c3ee-4528-973c-230493f72f82",
+  "meta": {
+    "instanceId": "03a70c094a34b75f7bf5a2cf7ed392cecb4ce0c2076ee41a8b45bc9ac7cd51a3"
+  },
+  "nodeGroups": [],
+  "id": "6qgSqQYRbk97MICc",
+  "tags": []
+}

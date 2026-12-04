@@ -1,0 +1,218 @@
+{
+  "name": "Smart next quiz v2",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "smart-quiz-v2",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "216ab7b7-1947-4c4a-a83e-01e6210b0362",
+      "name": "POST smart-quiz",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "a99e05ff-bcf1-4733-9f86-ea2ddec5b690",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Q9IwZj8BQwvDDbsg",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "mastery",
+        "returnAll": true,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "student_id",
+              "condition": "eq",
+              "keyValue": "={{ (($('POST smart-quiz').first().json.body || {}).student_id || '__none') }}"
+            }
+          ]
+        }
+      },
+      "id": "f94d7334-aa66-4da9-8547-9f2def6fff7a",
+      "name": "Get mastery",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        208,
+        0
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "concepts",
+        "returnAll": true,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "student_id",
+              "condition": "eq",
+              "keyValue": "={{ (($('POST smart-quiz').first().json.body || {}).student_id || '__none') }}"
+            }
+          ]
+        }
+      },
+      "id": "77bb8dc8-04df-4837-95b3-53c81df5c4ee",
+      "name": "Get concepts",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        400,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $('POST smart-quiz').first().json.body || {};\nlet count = parseInt(body.count);\nif (!(count >= 1)) count = 3;\nif (count > 10) count = 10;\n\nfunction parsePre(p) {\n  if (Array.isArray(p)) return p.map(String);\n  if (typeof p === 'string') {\n    try { const j = JSON.parse(p); if (Array.isArray(j)) return j.map(String); } catch (e) {}\n    return p.replace(/[{}\"\\[\\]]/g, '').split(',').map(s => s.trim()).filter(Boolean);\n  }\n  return [];\n}\n\nconst mastery = $('Get mastery').all().map(i => i.json).filter(m => m && m.concept);\nconst rows = $('Get concepts').all().map(i => i.json).filter(c => c && c.name);\nconst canon = {}, prereqOf = {}, score = {};\nrows.forEach(c => {\n  const k = String(c.name).toLowerCase();\n  if (!canon[k]) { canon[k] = c.name; prereqOf[k] = []; }\n  prereqOf[k] = prereqOf[k].concat(parsePre(c.prerequisites));\n});\nmastery.forEach(m => { score[String(m.concept).toLowerCase()] = Number(m.score); });\n\nconst byScore = (a, b) => score[a] - score[b];\nlet target = null, reason = '';\nconst weak = Object.keys(canon).filter(k => k in score && score[k] < 60).sort(byScore);\n\nfor (const k of weak) {\n  const pre = [...new Set(prereqOf[k].map(x => x.toLowerCase()))].filter(x => canon[x]);\n  const weakPre = pre.filter(x => x in score && score[x] < 60).sort(byScore);\n  if (weakPre.length) { target = canon[weakPre[0]]; reason = 'Weak prerequisite of ' + canon[k]; break; }\n  const untested = pre.filter(x => !(x in score));\n  if (untested.length) { target = canon[untested[0]]; reason = 'Untested prerequisite of ' + canon[k]; break; }\n}\nif (!target && weak.length) { target = canon[weak[0]]; reason = 'Your weakest concept'; }\nif (!target) {\n  const untested = Object.keys(canon).filter(k => !(k in score));\n  if (untested.length) { target = canon[untested[0]]; reason = 'Not tested yet'; }\n}\nif (!target) {\n  const all = Object.keys(canon).filter(k => k in score).sort(byScore);\n  if (all.length) { target = canon[all[0]]; reason = 'Lowest scoring concept'; }\n}\nconst quizRequest = { count, student_id: body.student_id };\nif (target) quizRequest.concept = target;\nreturn [{ json: { quizRequest, target: { concept: target, reason } } }];"
+      },
+      "id": "74f333fa-a682-4e33-b90c-06bfd34161c3",
+      "name": "Pick target",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://mansisjagtap06.app.n8n.cloud/webhook/quiz-v2",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.quizRequest) }}",
+        "options": {}
+      },
+      "id": "7fe27292-889f-4122-ba35-1e099ed2cfc0",
+      "name": "Call quiz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Q9IwZj8BQwvDDbsg",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ target: $('Pick target').first().json.target, questions: $json.questions }) }}",
+        "options": {}
+      },
+      "id": "37741019-4e44-4963-9103-7dcc25e8c09d",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1008,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "POST smart-quiz": {
+      "main": [
+        [
+          {
+            "node": "Get mastery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get mastery": {
+      "main": [
+        [
+          {
+            "node": "Get concepts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get concepts": {
+      "main": [
+        [
+          {
+            "node": "Pick target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick target": {
+      "main": [
+        [
+          {
+            "node": "Call quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call quiz": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "9a6f9abc-4b88-4c4b-bc36-8c11bb9ebbce",
+  "meta": {
+    "instanceId": "03a70c094a34b75f7bf5a2cf7ed392cecb4ce0c2076ee41a8b45bc9ac7cd51a3"
+  },
+  "nodeGroups": [],
+  "id": "tHVNsiva1a3jnd5B",
+  "tags": []
+}

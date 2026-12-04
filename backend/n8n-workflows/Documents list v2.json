@@ -1,0 +1,134 @@
+{
+  "name": "Documents list v2",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "documents-v2",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "8601947e-1245-40ef-9f24-123fea40b830",
+      "name": "GET documents",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "1e6d1db2-2a5e-49c5-b720-baeff83d65dd",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Q9IwZj8BQwvDDbsg",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "documents",
+        "returnAll": true,
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "student_id",
+              "condition": "eq",
+              "keyValue": "={{ (($('GET documents').first().json.query || {}).student_id || '__none') }}"
+            }
+          ]
+        }
+      },
+      "id": "3853ff5f-abb8-4895-937c-72deb346089d",
+      "name": "Get documents",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        208,
+        0
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "supabaseApi": {
+          "id": "oXhW8JNkBgpt8PPw",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const docs = $input.all().map(i => i.json).filter(d => d && d.id);\ndocs.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));\nreturn [{ json: {\n  count: docs.length,\n  documents: docs.map(d => ({ id: d.id, filename: d.filename, file_type: d.file_type, created_at: d.created_at }))\n} }];"
+      },
+      "id": "4abc6d6f-37b5-4cb1-bebf-78288f85015a",
+      "name": "Format list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "225f9631-a04a-4d12-9f24-f082f1a33eb2",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        608,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "GET documents": {
+      "main": [
+        [
+          {
+            "node": "Get documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get documents": {
+      "main": [
+        [
+          {
+            "node": "Format list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format list": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8ff3a278-1067-4f7d-b053-e19fa8b07f73",
+  "meta": {
+    "instanceId": "03a70c094a34b75f7bf5a2cf7ed392cecb4ce0c2076ee41a8b45bc9ac7cd51a3"
+  },
+  "nodeGroups": [],
+  "id": "h7LaElgJlOAEIDri",
+  "tags": []
+}

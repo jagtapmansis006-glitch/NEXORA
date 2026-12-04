@@ -9,7 +9,7 @@ const ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
 const N8N_BASE = (process.env.N8N_WEBHOOK_BASE || '').replace(/\/$/, '');
 const N8N_KEY = process.env.N8N_API_KEY || '';
-const MODEL = 'gemini-2.5-flash';
+const MODEL = 'gemini-3.5-flash-lite';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL, SUPABASE_ANON_KEY: ANON_KEY, SUPABASE_SERVICE_KEY: SERVICE_KEY, N8N_WEBHOOK_BASE: N8N_BASE, N8N_API_KEY: N8N_KEY })) {
   if (!v) { console.error('Missing ' + k + ' in .env'); process.exit(1); }
@@ -20,7 +20,7 @@ const startedAt = Date.now();
 const metrics = { requests_total: 0, errors_total: 0 };
 
 // ---------- errors ----------
-const CODES = { 400: 'bad_request', 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'file_too_large', 502: 'upstream_error', 504: 'upstream_timeout' };
+const CODES = { 400: 'bad_request', 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'file_too_large', 415: 'unsupported_file_type', 422: 'unprocessable', 502: 'upstream_error', 504: 'upstream_timeout' };
 class HttpError extends Error {
   constructor(status, message, details, code) {
     super(message);
@@ -109,6 +109,46 @@ function docIds(v) {
   return v;
 }
 const isId = s => /^[0-9a-fA-F-]{8,64}$/.test(String(s));
+const ALLOWED_MIME = new Set(['application/pdf', 'text/plain', 'text/markdown', 'image/png', 'image/jpeg', 'image/webp']);
+const EXT_MIME = {
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain',
+  '.md': 'text/markdown',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp'
+};
+function normalizeMime(file) {
+  let mime = String(file.mimetype || '').split(';')[0].trim().toLowerCase();
+  if (!mime || mime === 'application/octet-stream' || !ALLOWED_MIME.has(mime)) {
+    const name = String(file.originalname || '').toLowerCase();
+    const dot = name.lastIndexOf('.');
+    const ext = dot >= 0 ? name.slice(dot) : '';
+    mime = EXT_MIME[ext] || '';
+  }
+  if (!ALLOWED_MIME.has(mime)) {
+    throw new HttpError(415, 'Unsupported file type. Upload a PDF, a .txt or .md file, or a PNG, JPG or WEBP image.');
+  }
+  return mime;
+}
+
+async function cleanupFailedUpload(studentId, filename, startedIso) {
+  const sid = encodeURIComponent(studentId);
+  const docs = await db(
+    'documents?select=id&student_id=eq.' + sid +
+    '&filename=eq.' + encodeURIComponent(filename) +
+    '&created_at=gte.' + encodeURIComponent(startedIso)
+  );
+  for (const row of (docs || [])) {
+    const did = encodeURIComponent(row.id);
+    const chunks = await db('chunks?select=id&document_id=eq.' + did + '&student_id=eq.' + sid + '&limit=1');
+    if (!chunks || !chunks.length) {
+      await db('concepts?document_id=eq.' + did + '&student_id=eq.' + sid, { method: 'DELETE' });
+      await db('documents?id=eq.' + did + '&student_id=eq.' + sid, { method: 'DELETE' });
+    }
+  }
+}
 
 // ---------- auth middleware ----------
 const requireAuth = wrap(async (req, res, next) => {
@@ -150,12 +190,24 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 
 
 app.post('/upload', requireAuth, upload.single('file'), wrap(async (req, res) => {
   if (!req.file) throw new HttpError(400, 'Attach a file in the multipart field named "file"');
+  if (req.file.size === 0) throw new HttpError(400, 'The file is empty');
+  const mime = normalizeMime(req.file);
   const form = new FormData();
   form.append('student_id', req.user.id);
-  form.append('file', new Blob([req.file.buffer], { type: req.file.mimetype }), req.file.originalname);
-  const out = await n8n('ingest-v2', { form });
-  if (!out.document_id) throw new HttpError(502, 'Upload processing failed', out);
-  let doc = { id: out.document_id, filename: req.file.originalname, file_type: req.file.mimetype, created_at: null };
+  form.append('file', new Blob([req.file.buffer], { type: mime }), req.file.originalname);
+  const startedIso = new Date(Date.now() - 5000).toISOString();
+  let out;
+  try {
+    out = await n8n('ingest-v2', { form });
+    if (!out.document_id) throw new HttpError(502, 'Upload processing failed', out);
+  } catch (err) {
+    try { await cleanupFailedUpload(req.user.id, req.file.originalname, startedIso); } catch {}
+    if (err instanceof HttpError && err.status === 502) {
+      throw new HttpError(422, 'Could not process this file. It may be empty, unreadable or too large.', err.details);
+    }
+    throw err;
+  }
+  let doc = { id: out.document_id, filename: req.file.originalname, file_type: mime, created_at: null };
   const rows = await db('documents?select=id,filename,file_type,created_at&id=eq.' + encodeURIComponent(out.document_id) + '&student_id=eq.' + encodeURIComponent(req.user.id));
   if (rows && rows[0]) doc = rows[0];
   res.status(201).json({ document: doc, chunks: out.chunks, concepts: out.concepts });
@@ -182,14 +234,65 @@ app.post('/chat', requireAuth, wrap(async (req, res) => {
   const b = req.body || {};
   const message = String(b.message || '').trim();
   if (!message) throw new HttpError(400, 'message is required');
-  const out = await n8n('ask-v2', { json: { student_id: req.user.id, question: message, document_ids: docIds(b.document_ids) } });
-  // Conversation memory (task 7) will fill conversation_id and history.
-  res.json({ answer: out.answer, conversation_id: b.conversation_id || null, sources: out.sources || [] });
+
+  let history = '';
+  if (typeof b.history === 'string') {
+    history = b.history;
+  } else if (Array.isArray(b.history)) {
+    history = b.history
+      .filter(m => m && m.content !== undefined && m.content !== null && String(m.content).trim())
+      .map(m => (m.role === 'user' ? 'Student: ' : 'Tutor: ') + String(m.content).trim())
+      .join('\n');
+  }
+  history = history.trim().slice(-4000);
+
+  if (/\b(quiz|mcq|practice questions?|test me)\b/i.test(message)) {
+    const m = message.match(/\b(10|[1-9])\b/);
+    const count = m ? Math.min(10, Number(m[1])) : 5;
+    const out = await n8n('quiz-v2', { json: { student_id: req.user.id, count, document_ids: docIds(b.document_ids) } });
+    const questions = out.questions || [];
+    return res.json({
+      type: 'quiz',
+      answer: 'Here are ' + questions.length + ' practice questions. Choose an answer for each one.',
+      questions,
+      conversation_id: b.conversation_id || null,
+      sources: []
+    });
+  }
+
+  if (/\b(my mistakes|mistake coach|wrong answers?)\b/i.test(message)) {
+    const out = await n8n('mistake-coach-v2', { json: { student_id: req.user.id } });
+    return res.json({
+      type: 'mistakes',
+      answer: out.coaching || '',
+      mistakes_analyzed: out.mistakes_analyzed || 0,
+      conversation_id: b.conversation_id || null,
+      sources: []
+    });
+  }
+
+  if (/\b(revision plan|what should i revise|weak (concepts?|areas?|topics?)|knowledge gaps?)\b/i.test(message)) {
+    const out = await n8n('dashboard-v2', { method: 'GET', query: { student_id: req.user.id } });
+    return res.json({
+      type: 'plan',
+      answer: out.revision_plan || '',
+      mastery: out.mastery || [],
+      weak_concepts: out.weak_concepts || [],
+      conversation_id: b.conversation_id || null,
+      sources: []
+    });
+  }
+
+  const payload = { student_id: req.user.id, question: message, document_ids: docIds(b.document_ids) };
+  if (history) payload.history = history;
+  const out = await n8n('ask-v2', { json: payload });
+  res.json({ type: 'answer', answer: out.answer, conversation_id: b.conversation_id || null, sources: out.sources || [] });
 }));
 
 app.post('/quiz', requireAuth, wrap(async (req, res) => {
   const b = req.body || {};
-  const count = b.count === undefined ? 5 : Number(b.count);
+  const rawCount = b.count !== undefined ? b.count : b.num_questions;
+  const count = rawCount === undefined ? 5 : Number(rawCount);
   if (!Number.isInteger(count) || count < 1 || count > 10) throw new HttpError(400, 'count must be a whole number from 1 to 10');
   const payload = { student_id: req.user.id, count, document_ids: docIds(b.document_ids) };
   if (b.concept) payload.concept = String(b.concept).slice(0, 200);
@@ -209,6 +312,11 @@ app.post('/evaluate', requireAuth, wrap(async (req, res) => {
 app.get('/dashboard', requireAuth, wrap(async (req, res) => {
   const out = await n8n('dashboard-v2', { method: 'GET', query: { student_id: req.user.id } });
   res.json({ mastery: out.mastery || [], weak_concepts: out.weak_concepts || [], revision_plan: out.revision_plan || '' });
+}));
+
+app.get('/mistakes', requireAuth, wrap(async (req, res) => {
+  const out = await n8n('mistake-coach-v2', { json: { student_id: req.user.id } });
+  res.json({ mistakes_analyzed: out.mistakes_analyzed || 0, coaching: out.coaching || '' });
 }));
 
 // ---------- 404 + error handler ----------

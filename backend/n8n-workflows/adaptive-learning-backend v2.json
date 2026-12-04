@@ -128,7 +128,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const f = $('Webhook').first().binary.file;\nconst j = $input.first().json;\nconst student_id = ($('Webhook').first().json.body || {}).student_id;\nif (!student_id) throw new Error('student_id is required');\nconst text = j.text || j.data || (j.content && j.content.parts && j.content.parts[0] && j.content.parts[0].text) || '';\nreturn [{ json: { text, filename: f.fileName, file_type: f.mimeType, student_id } }];"
+        "jsCode": "const f = $('Webhook').first().binary.file;\nconst j = $input.first().json;\nconst student_id = ($('Webhook').first().json.body || {}).student_id;\nif (!student_id) throw new Error('student_id is required');\nconst text = j.text || j.data || ((j.content && j.content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('');\nreturn [{ json: { text, filename: f.fileName, file_type: f.mimeType, student_id } }];"
       },
       "id": "ecea5a0a-98fc-4c83-b840-bdeb8e66ea34",
       "name": "Get text",
@@ -239,7 +239,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const chunks = $('Chunk text').all();\nconst resp = $input.first().json;\nlet raw = (resp.content && resp.content.parts && resp.content.parts[0] && resp.content.parts[0].text) || resp.text || '';\nraw = raw.replace(/```json|```/g, '').trim();\nconst tags = {};\ntry { (JSON.parse(raw).chunks || []).forEach(t => { tags[t.i] = t; }); } catch (e) {}\nreturn chunks.map((c, i) => {\n  const t = tags[i] || {};\n  return { json: {\n    student_id: c.json.student_id,\n    document_id: c.json.document_id,\n    page: c.json.page,\n    content: c.json.content,\n    concept: t.concept || 'General',\n    prerequisites: Array.isArray(t.prerequisites) ? t.prerequisites : []\n  } };\n});"
+        "jsCode": "const chunks = $('Chunk text').all();\nconst resp = $input.first().json;\nlet raw = ((resp.content && resp.content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('') || resp.text || '';\nraw = raw.replace(/```json|```/g, '').trim();\nconst tags = {};\ntry { (JSON.parse(raw).chunks || []).forEach(t => { tags[t.i] = t; }); } catch (e) {}\nreturn chunks.map((c, i) => {\n  const t = tags[i] || {};\n  return { json: {\n    student_id: c.json.student_id,\n    document_id: c.json.document_id,\n    page: c.json.page,\n    content: c.json.content,\n    concept: t.concept || 'General',\n    prerequisites: Array.isArray(t.prerequisites) ? t.prerequisites : []\n  } };\n});"
       },
       "id": "a9323811-dc34-4d98-b253-2866ead32155",
       "name": "Build chunk",
@@ -365,7 +365,7 @@
         "operation": "analyze",
         "modelId": {
           "__rl": true,
-          "value": "models/gemini-2.5-flash",
+          "value": "models/gemini-3.5-flash-lite",
           "mode": "id"
         },
         "text": "Transcribe all text in this image exactly as written, including handwriting. Output only the text.",
@@ -673,7 +673,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const p = $('Build quiz prompt').first().json;\nconst resp = $input.first().json;\nlet raw = (resp.content && resp.content.parts && resp.content.parts[0] && resp.content.parts[0].text) || resp.text || '';\nraw = raw.replace(/```json|```/g, '').trim();\nconst qs = JSON.parse(raw).questions || [];\nreturn qs.map(q => ({ json: {\n  student_id: $('Quiz webhook').first().json.body.student_id, concept: p.concept, difficulty: p.difficulty,\n  question: q.question, options: q.options,\n  correct_answer: String(q.correct_answer || '').trim().toUpperCase().charAt(0),\n  explanation: q.explanation || ''\n} }));"
+        "jsCode": "const p = $('Build quiz prompt').first().json;\nconst resp = $input.first().json;\nlet raw = ((resp.content && resp.content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('') || resp.text || '';\nraw = raw.replace(/```json|```/g, '').trim();\nconst qs = JSON.parse(raw).questions || [];\nreturn qs.map(q => ({ json: {\n  student_id: $('Quiz webhook').first().json.body.student_id, concept: p.concept, difficulty: p.difficulty,\n  question: q.question, options: q.options,\n  correct_answer: String(q.correct_answer || '').trim().toUpperCase().charAt(0),\n  explanation: q.explanation || ''\n} }));"
       },
       "id": "648ad2fd-b249-4955-89af-f063e6bb1a9b",
       "name": "Parse questions",
@@ -1008,7 +1008,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const a = $('Analyze mastery').first().json;\nconst r = $input.first().json;\nconst plan = (r.content && r.content.parts && r.content.parts[0] && r.content.parts[0].text) || r.text || '';\nreturn [{ json: { mastery: a.mastery, weak_concepts: a.weak_concepts, revision_plan: plan } }];"
+        "jsCode": "const a = $('Analyze mastery').first().json;\nconst r = $input.first().json;\nconst plan = ((r.content && r.content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('') || r.text || '';\nreturn [{ json: { mastery: a.mastery, weak_concepts: a.weak_concepts, revision_plan: plan } }];"
       },
       "id": "33851a4b-370d-4813-9bf9-6069a6b47d1f",
       "name": "Format dashboard",

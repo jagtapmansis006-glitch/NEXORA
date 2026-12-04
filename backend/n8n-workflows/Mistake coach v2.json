@@ -111,7 +111,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googlePalmApi",
         "sendBody": true,
@@ -136,7 +136,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const info = $('Build prompt').first().json;\nif (!info.count) {\n  return [{ json: { mistakes_analyzed: 0, coaching: 'No wrong answers found yet. Take a quiz first!' } }];\n}\nconst text = ($json.candidates && $json.candidates[0] && $json.candidates[0].content &&\n  $json.candidates[0].content.parts && $json.candidates[0].content.parts[0] &&\n  $json.candidates[0].content.parts[0].text) || '';\nreturn [{ json: { mistakes_analyzed: info.count, coaching: text } }];"
+        "jsCode": "const info = $('Build prompt').first().json;\nif (!info.count) {\n  return [{ json: { mistakes_analyzed: 0, coaching: 'No wrong answers found yet. Take a quiz first!' } }];\n}\nconst text = (($json.candidates && $json.candidates[0] && $json.candidates[0].content && $json.candidates[0].content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('');\nreturn [{ json: { mistakes_analyzed: info.count, coaching: text } }];"
       },
       "id": "026ed0d2-5602-4c53-8c51-5ffb0005e479",
       "name": "Format answer",

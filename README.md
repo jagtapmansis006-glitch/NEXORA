@@ -17,3 +17,7 @@ All data is stored under one hard-coded student (demo). No authentication yet.
 - GET /documents : returns count and a documents list (id, filename, file_type, created_at)
 - POST /mistake-coach : {} returns mistakes_analyzed and coaching (plain text, takes a few seconds)
 - POST /smart-quiz : {"count": 3} returns target {concept, reason} and questions
+## More endpoints
+- GET /documents : returns count and a documents list (id, filename, file_type, created_at)
+- POST /mistake-coach : {} returns mistakes_analyzed and coaching (plain text, takes a few seconds)
+- POST /smart-quiz : {"count": 3} returns target {concept, reason} and questions

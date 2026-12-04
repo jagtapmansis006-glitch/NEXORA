@@ -13,3 +13,7 @@ All data is stored under one hard-coded student (demo). No authentication yet.
 - Errors come back as 500 {"message":"Error in workflow"}.
 - Workflows must be Active in n8n for endpoints to respond.
 - Set Allowed Origins (CORS) in each n8n Webhook node for browser calls.
+## More endpoints
+- GET /documents : returns count and a documents list (id, filename, file_type, created_at)
+- POST /mistake-coach : {} returns mistakes_analyzed and coaching (plain text, takes a few seconds)
+- POST /smart-quiz : {"count": 3} returns target {concept, reason} and questions

@@ -66,7 +66,7 @@ export default function AuthPage() {
     <main className="auth-page">
       <div className="auth-glow auth-glow-one" />
       <div className="auth-glow auth-glow-two" />
-      <Link to="/" className="auth-back"><ArrowLeft size={16} /> Back to Nexora</Link>
+      <Link to="/ask" className="auth-back"><ArrowLeft size={16} /> Back to Nexora</Link>
       <section className="auth-card" aria-labelledby="auth-title">
         <Link to="/" className="auth-brand"><span><BookOpen size={18} /></span><b>NEXORA</b></Link>
         <div className="auth-intro">

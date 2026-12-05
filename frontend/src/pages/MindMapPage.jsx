@@ -52,7 +52,7 @@ function applyNodeChanges(changes, currentNodes) {
 }
 
 export default function MindMapPage() {
-  const [graph, setGraph] = useState({ nodes: [], edges: [], isDemo: true });
+  const [graph, setGraph] = useState({ nodes: [], edges: [], isDemo: false, unavailable: false });
   const [gaps, setGaps] = useState({ rootConceptIds: [] });
   const [path, setPath] = useState([]);
   const [progress, setProgress] = useState([]);
@@ -86,7 +86,7 @@ export default function MindMapPage() {
         y: Number.isFinite(node.y) ? node.y : 150 + Math.floor(index / 4) * 190,
         related: node.related || [], prerequisites: node.prerequisites || [],
       }));
-      setGraph({ ...nextGraph, isDemo: Boolean(nextGraph.isDemo), nodes: normalizedNodes });
+      setGraph({ ...nextGraph, isDemo: Boolean(nextGraph.isDemo), unavailable: Boolean(nextGraph.unavailable), nodes: normalizedNodes });
       setFlowNodes(normalizedNodes.map((node) => ({ id: node.id, type: 'concept', position: { x: node.x, y: node.y }, data: node })));
       setFlowEdges((nextGraph.edges || []).map(([source, target]) => ({
         id: `${source}-${target}`, source, target, type: 'smoothstep',
@@ -171,14 +171,14 @@ export default function MindMapPage() {
           <a href="#analytics" title="Analytics"><Activity size={16} /> Analytics</a>
         </div>
         <div className="mm-sidebar-bottom">
-          <div className="mm-demo-card"><span><Sparkles size={15} /></span><b>DEMO WORKSPACE</b><p>Sample concepts and progress are shown for preview.</p></div>
-          <Link to="/ask" className="mm-back-chat"><ArrowUpRight size={14} /> Back to AI assistant</Link>
+          <div className="mm-demo-card"><span><Sparkles size={15} /></span><b>{graph.isDemo ? 'DEMO WORKSPACE' : 'COMING SOON'}</b><p>{graph.isDemo ? 'Sample concepts and progress are shown for preview.' : 'Knowledge map endpoints are not yet connected to the backend.'}</p></div>
+          <Link to="/workspace" className="mm-back-chat"><ArrowUpRight size={14} /> Back to AI tutor</Link>
         </div>
       </aside>
 
       <div className="mm-main">
         <header className="mm-topbar">
-          <div className="mm-breadcrumb"><span>Learning intelligence</span><b>/</b><strong>MindMap</strong><span className={`mm-demo-pill ${graph.isDemo ? '' : 'live'}`}>{graph.isDemo ? 'DEMO DATA' : 'LIVE DATA'}</span></div>
+          <div className="mm-breadcrumb"><span>Learning intelligence</span><b>/</b><strong>MindMap</strong><span className={`mm-demo-pill ${graph.isDemo ? '' : 'live'}`}>{graph.isDemo ? 'DEMO DATA' : graph.unavailable ? 'COMING SOON' : 'LIVE DATA'}</span></div>
           <nav className="mm-mobile-nav" aria-label="MindMap sections"><a href="#graph">Graph</a><a href="#gaps">Gaps</a><a href="#path">Learning path</a><a href="#analytics">Analytics</a></nav>
           <div className="mm-top-actions"><button type="button" onClick={loadData} disabled={loading}><RefreshCw size={14} className={loading ? 'mm-spin' : ''} /> Refresh data</button><Link to="/practice"><GraduationCap size={15} /> Practice</Link></div>
         </header>
@@ -237,7 +237,7 @@ export default function MindMapPage() {
                       <Background variant={BackgroundVariant.Lines} gap={38} size={1} color="rgba(165,173,211,.045)" />
                     </ReactFlow>
                   </div>
-                ) : <div className="mm-empty-graph"><Network size={26} /><b>No concepts match your filters.</b><button type="button" onClick={resetGraph}>Reset filters</button></div>}
+                ) : <div className="mm-empty-graph"><Network size={26} /><b>{graph.unavailable ? 'Knowledge map coming soon' : 'No concepts match your filters.'}</b>{graph.unavailable ? <p>MindMap backend endpoints are not connected yet. Check Learning progress for live mastery data.</p> : <button type="button" onClick={resetGraph}>Reset filters</button>}</div>}
                 <div className="mm-canvas-legend">{Object.entries(STATUS).map(([key, value]) => <span key={key}><i style={{ '--status-color': value.color }} />{value.label}</span>)}</div>
                 <span className="mm-canvas-hint">Scroll to zoom · drag canvas to pan</span>
               </div>
@@ -259,7 +259,7 @@ export default function MindMapPage() {
             <SectionHeader eyebrow="PATTERNS OVER TIME" title="Learning analytics" subtitle={graph.isDemo ? 'Illustrative indicators from sample data. Not connected to a student account.' : 'Learning indicators returned by the connected student progress service.'} />
             <Analytics nodes={graph.nodes} progress={progress} averageMastery={averageMastery} isDemo={graph.isDemo} />
           </section>
-          <footer className="mm-footer"><span>NEXORA MINDMAP INTELLIGENCE</span><span>DEMONSTRATION DATA · FRONTEND PREVIEW</span></footer>
+          <footer className="mm-footer"><span>NEXORA MINDMAP INTELLIGENCE</span><span>{graph.isDemo ? 'DEMONSTRATION DATA · FRONTEND PREVIEW' : graph.unavailable ? 'COMING SOON · NO BACKEND MINDMAP ROUTE' : 'CONNECTED KNOWLEDGE DATA'}</span></footer>
         </div>
       </div>
       {activeAction && <ActionModal item={activeAction} onClose={() => setActiveAction(null)} />}

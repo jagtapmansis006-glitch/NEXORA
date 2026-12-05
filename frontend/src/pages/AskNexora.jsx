@@ -92,10 +92,12 @@ export default function AskNexora() {
     setMessages((current) => [...current, { role: 'user', content: prompt }]);
     setBusy(true);
     try {
+      const history = messages.map((item) => ({ role: item.role, content: item.content }));
       const result = await sendChatMessage({
         message: prompt,
         conversationId: conversationId.current,
         documentIds: selectedDocumentIds,
+        ...(history.length ? { history } : {}),
       });
       const answer = result?.answer || result?.message || result?.response || result?.content;
       if (typeof answer !== 'string' || !answer.trim()) {
@@ -231,7 +233,7 @@ export default function AskNexora() {
           <Link to="/auth" state={{ mode: 'login', from: { pathname: '/ask' } }} className="ask-top-login">
             Log in
           </Link>
-          <Link to="/auth" state={{ mode: 'signup' }} className="ask-signup">
+          <Link to="/auth" state={{ mode: 'register', from: { pathname: '/ask' } }} className="ask-signup">
             Get started <ArrowRight size={15} />
           </Link>
         </header>

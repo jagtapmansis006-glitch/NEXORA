@@ -140,7 +140,12 @@ export default function DeveloperAIOverview() {
   const [healthFilter, setHealthFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [mockMode, setMockMode] = useState(() => {
-    try { return window.localStorage.getItem(MOCK_KEY) !== 'false'; } catch { return true; }
+    try {
+      const saved = window.localStorage.getItem(MOCK_KEY);
+      return saved === null ? import.meta.env.VITE_USE_MOCK === 'true' : saved === 'true';
+    } catch {
+      return import.meta.env.VITE_USE_MOCK === 'true';
+    }
   });
   const [health, setHealth] = useState({ status: 'checking', mode: 'unknown' });
   const [checking, setChecking] = useState(false);
@@ -286,7 +291,7 @@ export default function DeveloperAIOverview() {
       </div>
 
       {selectedCard && <div className="obs-drawer-shade" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedCard(null); }}><aside className="obs-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="obs-detail-title"><header><div><small>OBSERVABILITY DETAIL</small><h2 id="obs-detail-title">{selectedCard}</h2></div><button type="button" onClick={() => setSelectedCard(null)} aria-label="Close details"><X size={16}/></button></header><p>{cardDetails[selectedCard]?.intro}</p><div className="obs-detail-source"><i/>{mockMode ? 'DEMO TELEMETRY' : statusOnline ? 'LIVE SERVICE HEALTH' : 'SERVICE OFFLINE'}<span>{selectedCard === 'System uptime & health' || selectedCard === 'Recent health checks' ? 'Health endpoint' : 'NEXORA learning service'}</span></div><div className="obs-detail-rows">{(cardDetails[selectedCard]?.rows || []).map(([label, value]) => <div key={`${label}-${value}`}><b>{label}</b><span>{value}</span></div>)}</div><footer>Mock Mode metrics are illustrative and are not live learner data.</footer></aside></div>}
-      {editingEndpoint && <div className="obs-modal-shade" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingEndpoint(false); }}><section className="obs-modal" role="dialog" aria-modal="true" aria-labelledby="obs-url-title"><header><div><small>CONNECTION SETTINGS</small><h2 id="obs-url-title">Health endpoint</h2></div><button type="button" onClick={() => setEditingEndpoint(false)} aria-label="Close"><X size={16}/></button></header><p>Set the API base URL for live health checks and service requests. This setting is saved in this browser.</p><form onSubmit={saveEndpoint}><label>API base URL<input autoFocus value={endpointDraft} onChange={(event) => setEndpointDraft(event.target.value)} placeholder="localhost:8000"/></label><small className="obs-url-hint">Examples: localhost:8000 · 192.168.1.25:8000 · https://staging.example.com</small>{endpointError && <span className="obs-url-error" role="alert">{endpointError}</span>}<div><button type="button" onClick={() => setEditingEndpoint(false)}>Cancel</button><button type="submit">Save &amp; refresh</button></div></form></section></div>}
+      {editingEndpoint && <div className="obs-modal-shade" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingEndpoint(false); }}><section className="obs-modal" role="dialog" aria-modal="true" aria-labelledby="obs-url-title"><header><div><small>CONNECTION SETTINGS</small><h2 id="obs-url-title">Health endpoint</h2></div><button type="button" onClick={() => setEditingEndpoint(false)} aria-label="Close"><X size={16}/></button></header><p>Set the API base URL for live health checks and service requests. This setting is saved in this browser.</p><form onSubmit={saveEndpoint}><label>API base URL<input autoFocus value={endpointDraft} onChange={(event) => setEndpointDraft(event.target.value)} placeholder="http://localhost:3001"/></label><small className="obs-url-hint">Examples: http://localhost:3001 · https://api.example.com</small>{endpointError && <span className="obs-url-error" role="alert">{endpointError}</span>}<div><button type="button" onClick={() => setEditingEndpoint(false)}>Cancel</button><button type="submit">Save &amp; refresh</button></div></form></section></div>}
     </section>
   </main>;
 }

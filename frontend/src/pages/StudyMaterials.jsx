@@ -24,8 +24,8 @@ export default function StudyMaterials({ compact = false }) {
     try {
       setDocuments(unwrapDocuments(await getDocuments()));
       setMessage('');
-    } catch {
-      setMessage('Your study materials could not be loaded right now. Please try again.');
+    } catch (err) {
+      setMessage(err?.message || 'Your study materials could not be loaded right now. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -45,8 +45,8 @@ export default function StudyMaterials({ compact = false }) {
         await uploadDocument(files[index], setProgress);
       }
       await loadDocuments();
-    } catch {
-      setMessage('A file could not be added. Check the file and try again.');
+    } catch (err) {
+      setMessage(err?.message || 'A file could not be added. Check the file and try again.');
     } finally {
       setUploading(false);
       setProgress(0);
@@ -58,8 +58,8 @@ export default function StudyMaterials({ compact = false }) {
     try {
       await deleteDocument(document.id);
       setDocuments((current) => current.filter((item) => item.id !== document.id));
-    } catch {
-      setMessage('This material could not be removed right now. Please try again.');
+    } catch (err) {
+      setMessage(err?.message || 'This material could not be removed right now. Please try again.');
     }
   };
 

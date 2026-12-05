@@ -6,7 +6,7 @@ import {
   LogOut, Menu, MessageSquare, Network, Paperclip, Plus, RotateCcw, Settings,
   Sparkles, UploadCloud, X, Zap,
 } from 'lucide-react';
-import { clearAuthSession, getAuthSession, getDocuments, sendChatMessage, uploadDocument } from '../services/api';
+import { clearAuthSession, evaluateAnswer, getAuthSession, getCurrentUser, getDocuments, sendChatMessage, uploadDocument } from '../services/api';
 import { recordAnsweredQuestion, recordPracticeSession } from '../services/learningProgress';
 import './learning-workspace.css';
 
@@ -89,6 +89,11 @@ function Workspace() {
 
   useEffect(() => {
     let active = true;
+    getCurrentUser().catch(() => {
+      if (active && !getAuthSession()?.token) {
+        navigate('/auth', { replace: true, state: { mode: 'login', from: { pathname: location.pathname } } });
+      }
+    });
     getDocuments()
       .then((result) => {
         if (!active) return;
@@ -96,14 +101,14 @@ function Workspace() {
         setDocuments(list);
         setSelectedDocuments(list.map(docId).filter(Boolean));
       })
-      .catch(() => {
-        if (active) setNotice('Your library could not be reached. You can still ask a general question.');
+      .catch((err) => {
+        if (active) setNotice(err?.message || 'Your library could not be reached. You can still ask a general question.');
       })
       .finally(() => {
         if (active) setDocsLoaded(true);
       });
     return () => { active = false; };
-  }, []);
+  }, [location.pathname, navigate]);
 
   const ask = async (raw, countAsPractice = false) => {
     const question = raw.trim();
@@ -112,6 +117,9 @@ function Workspace() {
     setError('');
     setNotice('');
     setMaterialsOpen(false);
+    const history = messages
+      .filter((item) => item.role === 'user' || item.role === 'assistant')
+      .map((item) => ({ role: item.role, content: item.text }));
     setMessages((items) => [...items, { role: 'user', text: question }]);
     setBusy(true);
     try {
@@ -119,21 +127,61 @@ function Workspace() {
         message: question,
         conversationId: conversationId.current,
         documentIds: selectedDocuments,
+        ...(history.length ? { history } : {}),
       });
       const answer = typeof result?.answer === 'string'
         ? result.answer.trim()
         : typeof result?.message === 'string'
           ? result.message.trim()
           : '';
-      if (!answer || result?.error) throw new Error('No answer was returned.');
+      const questions = Array.isArray(result?.questions) ? result.questions : [];
+      if ((!answer && !questions.length) || result?.error) throw new Error('No answer was returned.');
       recordAnsweredQuestion();
-      if (countAsPractice) recordPracticeSession();
-      setMessages((items) => [...items, { role: 'assistant', text: answer, sources: citationsOf(result) }]);
-    } catch {
-      setError('Nexora could not respond right now. Check your connection and try again.');
+      if (countAsPractice || result?.type === 'quiz') recordPracticeSession();
+      setMessages((items) => [
+        ...items,
+        {
+          role: 'assistant',
+          text: answer || `Here are ${questions.length} practice questions.`,
+          sources: citationsOf(result),
+          questions,
+          evaluations: {},
+        },
+      ]);
+    } catch (err) {
+      setError(err?.message || 'Nexora could not respond right now. Check your connection and try again.');
     } finally {
       setBusy(false);
       requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  };
+
+  const answerQuizQuestion = async (messageIndex, questionId, selectedLetter) => {
+    if (!questionId) return;
+    setMessages((items) =>
+      items.map((msg, idx) =>
+        idx === messageIndex
+          ? { ...msg, evaluations: { ...(msg.evaluations || {}), [questionId]: { loading: true, selected: selectedLetter } } }
+          : msg,
+      ),
+    );
+    try {
+      const res = await evaluateAnswer({ questionId, selectedAnswer: selectedLetter });
+      setMessages((items) =>
+        items.map((msg, idx) =>
+          idx === messageIndex
+            ? { ...msg, evaluations: { ...(msg.evaluations || {}), [questionId]: { ...res, selected: selectedLetter } } }
+            : msg,
+        ),
+      );
+    } catch (err) {
+      setMessages((items) =>
+        items.map((msg, idx) =>
+          idx === messageIndex
+            ? { ...msg, evaluations: { ...(msg.evaluations || {}), [questionId]: { error: err?.message || 'Could not grade answer.' } } }
+            : msg,
+        ),
+      );
     }
   };
 
@@ -173,8 +221,8 @@ function Workspace() {
       setDocuments(list);
       setSelectedDocuments(list.map(docId).filter(Boolean));
       setNotice(`${files.length} ${files.length === 1 ? 'material is' : 'materials are'} ready to use.`);
-    } catch {
-      setNotice('Could not upload that file. Check the file type and try again.');
+    } catch (err) {
+      setNotice(err?.message || 'Could not upload that file. Check the file type and try again.');
     } finally {
       setUploading(false);
       requestAnimationFrame(() => inputRef.current?.focus());
@@ -391,6 +439,50 @@ function Workspace() {
                   )}
                   <div className="lw-bubble">
                     <p>{message.text}</p>
+                    {message.role === 'assistant' && message.questions?.length > 0 && (
+                      <div className="lw-quiz-list">
+                        {message.questions.map((q, qIdx) => {
+                          const ev = message.evaluations?.[q.id];
+                          return (
+                            <div className="lw-quiz-card" key={q.id || qIdx}>
+                              <div className="lw-quiz-q">
+                                <b>Q{qIdx + 1}. {q.question}</b>
+                                {q.concept && <small>{q.concept}{q.difficulty ? ` · ${q.difficulty}` : ''}</small>}
+                              </div>
+                              <div className="lw-quiz-options">
+                                {(q.options || []).map((opt, optIdx) => {
+                                  const letter = String(opt).trim().charAt(0).toUpperCase() || ['A', 'B', 'C', 'D'][optIdx];
+                                  const chosen = ev?.selected === letter;
+                                  const stateClass = ev && !ev.loading && !ev.error
+                                    ? (letter === ev.correct_answer ? 'is-correct' : chosen ? 'is-wrong' : '')
+                                    : chosen ? 'is-selected' : '';
+                                  return (
+                                    <button
+                                      type="button"
+                                      key={letter}
+                                      className={`lw-quiz-opt ${stateClass}`}
+                                      disabled={Boolean(ev?.loading || (ev && !ev.error && typeof ev.is_correct === 'boolean'))}
+                                      onClick={() => answerQuizQuestion(index, q.id, letter)}
+                                    >
+                                      {opt}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              {ev?.loading && <p className="lw-quiz-feedback">Checking answer…</p>}
+                              {ev?.error && <p className="lw-quiz-feedback is-wrong">{ev.error}</p>}
+                              {ev && typeof ev.is_correct === 'boolean' && (
+                                <p className={`lw-quiz-feedback ${ev.is_correct ? 'is-correct' : 'is-wrong'}`}>
+                                  <b>{ev.is_correct ? 'Correct!' : `Incorrect (Answer: ${ev.correct_answer})`}</b>
+                                  {ev.explanation ? ` — ${ev.explanation}` : ''}
+                                  {typeof ev.mastery_score === 'number' ? ` · Mastery: ${ev.mastery_score}%` : ''}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                     {message.role === 'assistant' && message.sources?.length > 0 && (
                       <div className="lw-sources">
                         <div className="lw-sources-head">

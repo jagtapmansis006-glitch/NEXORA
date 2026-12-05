@@ -1,12 +1,12 @@
 const API_BASE_URL_KEY = 'nexora.api.base-url';
-const ENV_API_BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL;
+const ENV_API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 const AUTH_SESSION_KEY = 'nexora.auth.session';
 
 function defaultApiBaseUrl() {
   if (ENV_API_BASE_URL) {
-    try { return normalizeApiBaseUrl(ENV_API_BASE_URL); } catch { /* Fall back to the conventional local API host. */ }
+    try { return normalizeApiBaseUrl(ENV_API_BASE_URL); } catch { /* Fall back to local backend port. */ }
   }
-  return `${window.location.protocol}//${window.location.hostname}:8000`;
+  return `${window.location.protocol}//${window.location.hostname}:3001`;
 }
 
 export function getApiBaseUrl() {
@@ -32,8 +32,6 @@ export function saveApiBaseUrl(value) {
   return normalized;
 }
 
-// Kept for consumers that only need the startup value; requests use getApiBaseUrl()
-// so a developer-edited URL takes effect immediately and after reload.
 const API_BASE_URL = getApiBaseUrl();
 
 export function getAuthSession() {
@@ -57,6 +55,10 @@ export function clearAuthSession() {
   window.localStorage.removeItem(AUTH_SESSION_KEY);
 }
 
+function extractErrorMessage(data, status, statusText) {
+  return data?.error?.message || data?.detail || data?.message || `${status} ${statusText}`;
+}
+
 export const registerUser = ({ name, email, password }) => request('/auth/register', {
   method: 'POST',
   body: JSON.stringify({ name, email, password }),
@@ -66,6 +68,8 @@ export const loginUser = ({ email, password }) => request('/auth/login', {
   method: 'POST',
   body: JSON.stringify({ email, password }),
 });
+
+export const getCurrentUser = () => request('/me');
 
 async function request(path, options, baseUrl = getApiBaseUrl()) {
   const token = getAuthSession()?.token;
@@ -78,7 +82,10 @@ async function request(path, options, baseUrl = getApiBaseUrl()) {
     },
   });
   const data = response.status === 204 ? null : await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.detail || data?.message || `${response.status} ${response.statusText}`);
+  if (response.status === 401 && token && !String(path).startsWith('/auth/')) {
+    clearAuthSession();
+  }
+  if (!response.ok) throw new Error(extractErrorMessage(data, response.status, response.statusText));
   return data;
 }
 
@@ -94,11 +101,8 @@ export async function checkHealth(baseUrl = getApiBaseUrl()) {
   }
 }
 
-export const getWorkspaceData = () => request('/dashboard');
-export const performRemediationAction = (incidentId, action) => request(
-  `/incidents/${encodeURIComponent(incidentId)}/remediation/${action}`,
-  { method: 'POST' },
-);
+export const getDashboard = () => request('/dashboard');
+export const getWorkspaceData = getDashboard;
 export const getDocuments = () => request('/documents');
 export const deleteDocument = (id) => request(`/documents/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
@@ -116,17 +120,39 @@ export function uploadDocument(file, onProgress) {
     xhr.onload = () => {
       let data;
       try { data = JSON.parse(xhr.responseText); } catch { data = null; }
+      if (xhr.status === 401 && token) clearAuthSession();
       if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-      else reject(new Error(data?.detail || data?.message || `${xhr.status} ${xhr.statusText}`));
+      else reject(new Error(extractErrorMessage(data, xhr.status, xhr.statusText)));
     };
     xhr.onerror = () => reject(new Error('Upload failed. Check the backend connection.'));
     xhr.send(body);
   });
 }
 
-export const sendChatMessage = ({ message, conversationId, documentIds }) => request('/chat', {
+export const sendChatMessage = ({ message, conversationId, documentIds, history }) => request('/chat', {
   method: 'POST',
-  body: JSON.stringify({ message, conversation_id: conversationId, document_ids: documentIds }),
+  body: JSON.stringify({
+    message,
+    conversation_id: conversationId,
+    document_ids: documentIds,
+    ...(history ? { history } : {}),
+  }),
 });
+
+export const generateQuiz = ({ count, numQuestions, concept, documentIds } = {}) => request('/quiz', {
+  method: 'POST',
+  body: JSON.stringify({
+    count: count ?? numQuestions,
+    ...(concept ? { concept } : {}),
+    document_ids: documentIds,
+  }),
+});
+
+export const evaluateAnswer = ({ questionId, selectedAnswer }) => request('/evaluate', {
+  method: 'POST',
+  body: JSON.stringify({ question_id: questionId, selected_answer: selectedAnswer }),
+});
+
+export const getMistakes = () => request('/mistakes');
 
 export { API_BASE_URL };

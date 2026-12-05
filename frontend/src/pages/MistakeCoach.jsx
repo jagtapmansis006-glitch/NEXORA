@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, CircleHelp, FileText, LoaderCircle, RotateCcw, Send, Sparkles } from 'lucide-react';
-import { getDocuments, sendChatMessage } from '../services/api';
+import { getDocuments, getMistakes, sendChatMessage } from '../services/api';
 import { RequireWorkspaceSession } from './LearningWorkspace';
 import './mistake-coach.css';
 
@@ -54,9 +54,26 @@ function Coach() {
       setResult((current) => replaceResult || !current ? text : `${current}\n\nYou asked: ${message}\n\n${text}`);
       const refs = Array.isArray(response?.sources) ? response.sources : Array.isArray(response?.citations) ? response.citations : [];
       if (refs.length) setSources((current) => [...current, ...refs]);
-    } catch {
-      setError('The learning service could not review this answer right now. Please try again when it is available.');
+    } catch (err) {
+      setError(err?.message || 'The learning service could not review this answer right now. Please try again when it is available.');
     } finally { setBusy(false); }
+  };
+
+  const analyzeQuizMistakes = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await getMistakes();
+      const text = typeof response?.coaching === 'string' ? response.coaching.trim() : '';
+      if (!text) throw new Error('No mistake coaching response was returned.');
+      setResult(text);
+      setSources([]);
+    } catch (err) {
+      setError(err?.message || 'Could not analyze past quiz mistakes right now.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const reset = () => {
@@ -78,6 +95,7 @@ function Coach() {
           {materials.length > 0 && <fieldset className="mc-materials"><legend>Use study materials as context</legend>{materials.map((item) => { const id = item.id || item._id; const name = item.name || item.filename || item.original_filename || item.title || 'Study material'; return id ? <label key={id}><input type="checkbox" checked={selectedMaterials.includes(id)} onChange={() => setSelectedMaterials((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id])}/><span>{name}</span></label> : null; })}</fieldset>}
           {error && <p className="mc-error" role="alert">{error}</p>}
           <button className="mc-submit" type="submit" disabled={busy || !topic.trim() || !question.trim() || !answer.trim()}>{busy ? <><LoaderCircle size={15} className="mc-spin"/> Reviewing with the learning service…</> : <><Sparkles size={15}/> Coach me through it <ArrowRight size={15}/></>}</button>
+          <button className="mc-submit" type="button" disabled={busy} onClick={analyzeQuizMistakes} style={{ marginTop: 8, opacity: 0.9 }}><CircleHelp size={15}/> Analyze my recent quiz mistakes <ArrowRight size={15}/></button>
           <p className="mc-disclosure"><BookOpen size={13}/> Any explanation comes from the connected service; no local score or diagnosis is generated.</p>
         </form>
         <section className="mc-response">

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { checkHealth, getWorkspaceData, performRemediationAction } from '../services/api';
+import { checkHealth, getWorkspaceData } from '../services/api';
 
 const AppContext = createContext(null);
 
@@ -52,15 +52,8 @@ export function AppProvider({ children }) {
 
   const selectedIncident = incidents.find((i) => i.id === selectedIncidentId) || null;
 
-  const runRemediationAction = async (action) => {
-    if (!selectedIncidentId) return;
-    try {
-      const result = await performRemediationAction(selectedIncidentId, action);
-      if (result?.remediation) setRemediation(result.remediation);
-      if (result?.activity) setActivity((items) => [result.activity, ...items]);
-    } catch (error) {
-      setBackendStatus((status) => ({ ...status, message: error.message }));
-    }
+  const runRemediationAction = async () => {
+    setBackendStatus((status) => ({ ...status, message: 'Incident remediation actions are not supported by this backend.' }));
   };
 
   const value = {

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Activity, ArrowRight, ArrowUp, BookOpen, Brain, Check,
+  Activity, ArrowRight, ArrowUp, BookOpen, Brain,
   ChevronLeft, ChevronRight, CircleHelp, FileText, GitBranch, GraduationCap,
-  LogOut, Menu, MessageSquare, Network, Paperclip, Plus, Search, Settings,
-  Sparkles, UploadCloud, X, Zap,
+  LogOut, Menu, MessageSquare, Network, Paperclip, Plus, Settings,
+  Sparkles, UploadCloud, Zap,
 } from 'lucide-react';
 import { clearAuthSession, getAuthSession, getDocuments, sendChatMessage, uploadDocument } from '../services/api';
 import { recordAnsweredQuestion, recordPracticeSession } from '../services/learningProgress';
@@ -36,8 +36,6 @@ function Workspace() {
   const session = getAuthSession();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [insightsOpen, setInsightsOpen] = useState(true);
-  const [mobileInsightsOpen, setMobileInsightsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState([]);
   const [documents, setDocuments] = useState([]);
@@ -128,7 +126,7 @@ function Workspace() {
   ];
 
   return (
-    <main className={`lw-app ${collapsed ? 'lw-collapsed' : ''} ${mobileOpen ? 'lw-mobile-open' : ''} ${insightsOpen ? '' : 'lw-insights-hidden'} ${mobileInsightsOpen ? 'lw-mobile-insights-open' : ''}`}>
+    <main className={`lw-app ${collapsed ? 'lw-collapsed' : ''} ${mobileOpen ? 'lw-mobile-open' : ''}`}>
       <button type="button" className="lw-mobile-menu" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={19} /></button>
       {mobileOpen && <button type="button" className="lw-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
       <aside className="lw-sidebar">
@@ -152,7 +150,7 @@ function Workspace() {
       </aside>
 
       <section className="lw-center">
-        <header className="lw-topbar"><div className="lw-crumb"><span>Learning space</span><b>/</b><strong>AI tutor</strong></div><div className="lw-top-actions"><button type="button" className="lw-mobile-insights" onClick={() => setMobileInsightsOpen(true)}><Activity size={15} /> Learning guide</button><Link to="/practice" className="lw-quiz-link"><GraduationCap size={15} /> Practice</Link><button type="button" className="lw-account" title={`Signed in as ${learnerName}`}>{learnerName.slice(0, 1).toUpperCase()}</button></div></header>
+        <header className="lw-topbar"><div className="lw-crumb"><span>Learning space</span><b>/</b><strong>AI tutor</strong></div><div className="lw-top-actions"><Link to="/practice" className="lw-quiz-link"><GraduationCap size={15} /> Practice</Link><button type="button" className="lw-account" title={`Signed in as ${learnerName}`}>{learnerName.slice(0, 1).toUpperCase()}</button></div></header>
         <div className="lw-chat-scroll">
           {messages.length === 0 ? (
             <div className="lw-empty-state"><div className="lw-orbit"><span><Sparkles size={21} /></span><i /><b /></div><p className="lw-kicker">YOUR PERSONAL LEARNING ASSISTANT</p><h1>Your learning journey<br /><em>starts here.</em></h1><p className="lw-intro">Ask about a topic, explore your notes, or find a clearer way to understand something you’re learning.</p>
@@ -178,15 +176,6 @@ function Workspace() {
           <div className="lw-compose-foot"><span>Enter to send <i>·</i> Shift + Enter for a new line</span>{notice && <span className="lw-notice" role="status">{notice}</span>}</div>
         </div>
       </section>
-
-      <aside className="lw-insights">
-        <div className="lw-insight-head"><div><small>LEARNING GUIDE</small><h2>Make ideas click.</h2></div><button type="button" aria-label="Hide learning guide" onClick={() => { setInsightsOpen(false); setMobileInsightsOpen(false); }}><X size={15} /></button></div>
-        <section className="lw-panel lw-map-panel"><div className="lw-panel-heading"><span><Network size={15} /> Concept connections</span><Link to="/mindmap" aria-label="Open knowledge map"><ArrowRight size={14} /></Link></div><button className="lw-mini-graph" type="button" onClick={() => navigate('/mindmap')} aria-label="Explore the knowledge map"><svg viewBox="0 0 300 205" role="img" aria-label="Diagram connecting concepts, prerequisites, examples and resources"><defs><radialGradient id="lwNode"><stop stopColor="#8a74ff" /><stop offset="1" stopColor="#4832ac" /></radialGradient><filter id="lwGlow"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g className="lw-graph-lines"><path d="M150 101 150 39M150 101 54 101M150 101 246 101M150 101 150 164"/><path d="M63 55 112 85M238 54 188 85M63 151 113 117M237 151 188 118" className="lw-graph-faint"/></g><g className="lw-graph-node"><circle cx="150" cy="101" r="31" fill="url(#lwNode)" filter="url(#lwGlow)"/><text x="150" y="98">Learning</text><text x="150" y="111">concepts</text></g><g className="lw-graph-satellite"><circle cx="150" cy="34" r="23"/><text x="150" y="32">Topics</text><text x="150" y="43">to explore</text></g><g className="lw-graph-satellite"><circle cx="49" cy="101" r="24"/><text x="49" y="99">Study</text><text x="49" y="110">materials</text></g><g className="lw-graph-satellite"><circle cx="251" cy="101" r="24"/><text x="251" y="99">Related</text><text x="251" y="110">ideas</text></g><g className="lw-graph-satellite"><circle cx="150" cy="169" r="23"/><text x="150" y="167">Practice</text><text x="150" y="178">& review</text></g></svg><span>Explore how topics fit together <ArrowRight size={12} /></span></button><p className="lw-panel-caption">A visual map helps connect a new idea to the things around it.</p></section>
-        <section className="lw-panel lw-flow-panel"><div className="lw-panel-heading"><span><Zap size={15} /> From question to clarity</span><span className="lw-flow-tag">LEARNING FLOW</span></div><div className="lw-flow-steps">{[{icon:Search,label:'Understand',hint:'Your question'},{icon:BookOpen,label:'Find context',hint:'Your materials'},{icon:Sparkles,label:'Explain',hint:'A clear response'},{icon:Check,label:'Show sources',hint:'When provided'}].map(({icon:Icon,label,hint},index)=><div className="lw-flow-step" key={label}><span className={`lw-flow-icon tone-${index}`}><Icon size={15}/></span><b>{label}</b><small>{hint}</small>{index<3&&<i className="lw-flow-arrow"><ArrowRight size={12}/></i>}</div>)}</div><p className="lw-panel-caption">Answers can use the learning materials connected to your account.</p></section>
-        <section className="lw-panel lw-library-panel"><div className="lw-panel-heading"><span><BookOpen size={15} /> Your learning library</span><Link to="/materials" aria-label="Open materials"><ArrowRight size={14} /></Link></div>{!docsLoaded ? <div className="lw-library-loading"><span className="lw-spinner"/> Checking your library…</div> : documents.length ? <div className="lw-library-summary"><span className="lw-library-count">{documents.length}</span><span><b>{documents.length === 1 ? 'material ready' : 'materials ready'}</b><small>Choose what to include in a question below.</small></span></div> : <div className="lw-library-empty"><span><UploadCloud size={17}/></span><b>Start with your own notes</b><small>Upload a PDF, slide deck, or class notes.</small><button type="button" onClick={() => picker.current?.click()}><Plus size={13}/> Add a material</button></div>}</section>
-        <div className="lw-companion"><span className="lw-companion-orb"><Sparkles size={17}/></span><div><b>Study at your pace.</b><p>Ask, practice, and revisit the ideas that matter to you.</p></div></div>
-      </aside>
-      {!insightsOpen && <button className="lw-show-insights" type="button" onClick={() => setInsightsOpen(true)}><Activity size={15}/> Learning guide <ChevronRight size={14}/></button>}
     </main>
   );
 }
